@@ -13,6 +13,7 @@ export async function loadChar(kind, night = 0) {
   for (let i = 0; i < n * 3; i++) P[i] = pos[i] / 30000;
   for (let i = 0; i < n; i++) { si[i * 4] = b0[i]; si[i * 4 + 1] = b1[i]; sw[i * 4] = 1 - w[i] / 255; sw[i * 4 + 1] = w[i] / 255; }
   g.setAttribute('position', new T.BufferAttribute(P, 3)); g.setAttribute('normal', new T.BufferAttribute(nor, 3, true)); g.setAttribute('mixw', new T.BufferAttribute(raw(d.mix, Uint8Array), 3, true));
+  g.setAttribute('ext', new T.BufferAttribute(raw(d.ext, Int8Array), 2, true));
   g.setAttribute('skinIndex', new T.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new T.BufferAttribute(sw, 4)); g.setIndex(new T.BufferAttribute(raw(d.idx, Uint16Array), 1));
   const m = new T.Group(), J = {}; for (const k of ORDER) { J[k] = new T.Bone(); J[k].name = k; J[k].rotation.order = 'YXZ'; }
   for (const k of ORDER) { const p = UP[k], q = d.joints[k], o = p ? d.joints[p] : [0, 0, 0]; J[k].position.set(q[0] - o[0], q[1] - o[1], q[2] - o[2]); J[k].userData.base = J[k].position.clone(); (p ? J[p] : m).add(J[k]); }

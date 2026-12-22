@@ -244,12 +244,16 @@ $('go').onclick = e => { e.target.blur(); play(!knows); knows = true; }; $('agai
 $('tut').classList.toggle('keys', !touch);
 
 // ---------- 기록 공유 ----------
+// 카카오톡 안의 브라우저는 게임이 만든 그림을 내려받지 못한다. 기록을 주소에 붙여 바깥 브라우저로 넘기고, 거기서 같은 그림을 다시 만든다
+const kakao = /KAKAOTALK/i.test(navigator.userAgent);
 let pic = null;
-const save = () => { const a = document.createElement('a'); a.href = $('shot').src; a.download = pic.name; a.click(); };
-$('share').onclick = async () => { pic = await shot; URL.revokeObjectURL($('shot').src); $('shot').src = URL.createObjectURL(pic); const can = !!navigator.canShare?.({ files: [pic] }); $('send').hidden = !can; $('press').hidden = can || !touch; $('over').hidden = true; $('card').hidden = false; };
+const save = () => { if (kakao) { location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(location.origin + location.pathname + '#' + parseInt(pic.name.match(/\d+/)[0])); return; } const a = document.createElement('a'); a.href = $('shot').src; a.download = pic.name; a.click(); };
+async function show() { pic = await shot; URL.revokeObjectURL($('shot').src); $('shot').src = URL.createObjectURL(pic); const can = !!navigator.canShare?.({ files: [pic] }); $('send').hidden = !can; $('press').hidden = !kakao && (can || !touch); $('over').hidden = $('title').hidden = true; $('card').hidden = false; }
+$('share').onclick = show;
+if (kakao) { $('press').textContent = '브라우저가 열리면 거기서 저장하세요.'; $('save').textContent = '브라우저에서 저장'; }
 $('send').onclick = () => navigator.share({ files: [pic] }).catch(e => { if (e.name !== 'AbortError') save(); });
 $('save').onclick = save;
-$('shut').onclick = () => { $('card').hidden = true; $('over').hidden = false; };
+$('shut').onclick = () => { $('card').hidden = true; $(G.mode === 'title' ? 'title' : 'over').hidden = false; };
 
 // ---------- 시작 ----------
 let last = 0, slowN = 0;
@@ -258,5 +262,6 @@ try {
   wood = forest(scene); sky = weather(scene); sky.set(0); fx = effects(scene, still); wet = sweat(scene);
   [rab, ...pack] = await Promise.all([load('rabbit', 1.45, 0), load('tiger', 1.55, .4), load('bear', 1.55, .4), load('lion', 1.6, .4)]);
   G.mode = 'title'; $('go').disabled = false; $('go').textContent = '도망치기';
+  if (/^#\d{1,5}$/.test(location.hash)) { const m = +location.hash.slice(1); history.replaceState(null, '', location.pathname); G.dist = m; sky.set(m); shot = snap(); G.dist = 0; sky.set(0); show(); }
   if (window.__test) window.game = { G, U, get sky() { return sky; }, get wood() { return wood; }, cam, T, stage, direct, place, play, film, slide, step, snap, draw: () => R.render(scene, cam), start, side, jump, get rab() { return rab; }, get obs() { return obs; }, get attacks() { return attacks; }, info: R.info }; else requestAnimationFrame(t => { last = t; loop(t); });
 } catch (e) { console.error(e); $('go').textContent = '불러오지 못했습니다'; $('msg').textContent = '인터넷 연결을 확인하고 새로고침해 주세요.'; }

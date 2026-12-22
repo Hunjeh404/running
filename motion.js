@@ -52,11 +52,13 @@ const spring = (s, target, k, d, dt) => { s.v += ((target - s.x) * k - s.v * d) 
 export function rig(c) {
   c.cur = {}; c.off = Math.random() * 6; c.S = {}; for (const k of ['ear', 'earZ', 'tip', 't1', 't2', 't3', 'y1', 'y2', 'y3', 'sq']) c.S[k] = { x: 0, v: 0 }; c.py = 0; c.px = 0; c.vy = 0; c.vx = 0;
 }
+// 고개를 들수록 머리를 어깨 쪽으로 내려 목이 길어 보이지 않게 한다. 사자는 숙일 때 턱 밑 갈기가 가슴에 묻히지 않게 앞으로 내민다
+const nod = c => { const h = c.J.head, b = h.userData.base, p = max(0, -h.rotation.x), q = c.kind === 'lion' ? max(0, h.rotation.x) : 0; h.position.set(b.x, b.y - .085 * p + .10 * q, b.z + .02 * p + .20 * q); };
 // 자세 적용. k=따라가는 빠르기, ear=귀를 눕히는 정도
 export function act(c, name, o, dt, k = 26, ear = .1) {
   const P = POSE[name](c, o), J = c.J, f = 1 - exp(-k * dt), S = c.S;
   for (const j of [...JOINTS, 'hipPos', 'footL', 'footR']) { const t = P[j], u = c.cur[j] ??= [...t]; for (let i = 0; i < t.length; i++) u[i] = lerp(u[i], t[i], f); }
-  for (const j of JOINTS) J[j].rotation.set(...c.cur[j], 'YXZ');
+  for (const j of JOINTS) J[j].rotation.set(...c.cur[j], 'YXZ'); nod(c);
   const b = J.hip.userData.base, th = c.cur.hip[0], h = [...c.cur.hipPos]; h[1] += max(0, .078 * cos(th) + .2 * sin(max(0, th)) - b.y);   // 숙인 만큼 몸을 들어 배가 땅에 묻히지 않게
   J.hip.position.set(b.x + h[0], b.y + h[1], b.z + h[2]);
   for (const j of ['footL', 'footR']) { const b = J[j].userData.base, u = c.cur[j]; J[j].position.set(b.x + u[0], b.y + u[1], b.z + u[2]); J[j].rotation.set(u[3], 0, 0); }
@@ -77,5 +79,5 @@ export function gaze(c, target, dt) {
   const J = c.J, p = J.head.position; c.box.updateMatrixWorld(true); const v = J.chest.worldToLocal(target.clone());
   const x = v.x - p.x, y = v.y - p.y - .16, z = v.z - p.z, ty = Math.atan2(x, z), tp = Math.atan2(-y, Math.hypot(x, z)), g = c.look ??= { y: 0, p: 0 }, k = 1 - exp(-16 * dt);
   g.y = lerp(g.y, clamp(ty, -1.2, 1.2), k); g.p = lerp(g.p, clamp(tp, -1, .75), k);
-  J.head.rotation.set(g.p, g.y, c.cur.head[2], 'YXZ');
+  J.head.rotation.set(g.p, g.y, c.cur.head[2], 'YXZ'); nod(c);
 }

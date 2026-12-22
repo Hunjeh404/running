@@ -127,11 +127,14 @@ function charVert(extra) {
   #include <skinning_pars_vertex>
   ${BEND} uniform float uW; varying vec3 vN,vW;
   #ifdef ART
-  attribute vec3 mixw; varying vec3 vO,vMix;
+  attribute vec3 mixw; varying vec3 vO,vMix; varying float vChin;
+  #endif
+  #if defined(ART)||defined(BRUSH)
+  attribute vec2 ext;      // 색을 가져올 높이, 턱 밑 그늘
   #endif
   void main(){ vec3 objectNormal=normal; vec3 transformed=position;
     #ifdef ART
-    vO=position; vMix=mixw;
+    vO=position; vO.y+=ext.x*.25; vMix=mixw; vChin=ext.y;
     #endif
     #include <skinbase_vertex>
     #include <skinnormal_vertex>
@@ -143,11 +146,12 @@ function charVert(extra) {
 export function charMat(map, uv, night) {
   return new T.ShaderMaterial({ uniforms: { ...U, uMap: { value: map }, uUv: { value: new T.Vector3(uv.s, uv.yo, uv.side) }, uNight: { value: night }, uRim: { value: .2 }, uW: { value: 0 } }, defines: { ART: 1 },
     vertexShader: charVert(''),
-    fragmentShader: `uniform sampler2D uMap; uniform vec3 uL,uUv,uShade,uLit; uniform float uNight,uRim; varying vec3 vN,vW,vO,vMix; ${FOG}
+    fragmentShader: `uniform sampler2D uMap; uniform vec3 uL,uUv,uShade,uLit; uniform float uNight,uRim; varying vec3 vN,vW,vO,vMix; varying float vChin; ${FOG}
       vec3 tile(float u,float i){ return texture2D(uMap,vec2((clamp(u,.004,.996)+i)/3.,uUv.y+vO.y*uUv.x)).rgb; }
       void main(){ vec3 n=normalize(vN), v=normalize(cameraPosition-vW), m=vMix/max(vMix.x+vMix.y+vMix.z,.001);
         vec3 t=tile(.5+vO.x*uUv.x,0.)*m.x+tile(.5+uUv.z-vO.z*uUv.x,1.)*m.y+tile(.5-vO.x*uUv.x,2.)*m.z;
         t=mix(vec3(.93,.755,.515),t,smoothstep(.2,.6,m.x+m.y+m.z));   // 사자 귀 뒤쪽 단색
+        t*=mix(vec3(1.),vec3(.85,.77,.82),vChin);
         float a=smoothstep(-.62,.58,dot(n,uL)), r=smoothstep(.62,.95,1.-max(dot(n,v),0.))*smoothstep(0.,.7,dot(n,uL));
         vec3 c=t*mix(mix(vec3(.74,.75,.90),vec3(.60,.56,.68),uNight),mix(vec3(1.05,1.05,1.02),vec3(1.02,.96,.92),uNight),a); c*=mix(vec3(1.),mix(uShade,uLit,a),.55); c+=mix(vec3(.55,.75,.85),uBack*1.4,.5)*r*uRim;
         gl_FragColor=vec4(fogit(c,vW),1.); }` });

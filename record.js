@@ -17,11 +17,11 @@ const EDGE = 76, font = px => `400 ${px}px "Black Han Sans", sans-serif`;
 // 장면은 부르는 즉시 옮겨 담고(다음 화면이 그려지면 사라진다), 글자는 글꼴이 준비되면 얹는다
 export async function card(view, m) {
   const c = document.createElement('canvas'), g = c.getContext('2d'), line = praise(m); c.width = W; c.height = H; g.drawImage(view, 0, 0, W, H);
-  await document.fonts.load(font(100), `${m}m${line}토끼살려`);
+  await document.fonts.load(font(100), `${m}m${line}토끼 살려!`);
   const shade = (y0, y1, a) => { const q = g.createLinearGradient(0, y0, 0, y1); q.addColorStop(0, `rgba(5,15,22,${a})`); q.addColorStop(1, 'rgba(5,15,22,0)'); g.fillStyle = q; g.fillRect(0, Math.min(y0, y1), W, Math.abs(y1 - y0)); };
   shade(0, 760, .9); shade(H, H - 330, .85);
   g.fillStyle = '#f4ebb4'; g.textBaseline = 'alphabetic'; g.font = font(250); g.fillText(m + 'm', EDGE - 8, 330, W - EDGE * 2);
   g.fillStyle = '#fff'; g.font = font(68); line.split('\n').forEach((row, i) => g.fillText(row, EDGE, 440 + i * 88));
-  g.fillStyle = '#f4ebb4'; g.font = font(60); g.fillText('토끼살려', EDGE, H - EDGE);
-  return new File([await new Promise(ok => c.toBlob(ok, 'image/jpeg', .9))], `토끼살려_${m}m.jpg`, { type: 'image/jpeg' });
+  g.fillStyle = '#f4ebb4'; g.font = font(60); g.fillText('토끼 살려!', EDGE, H - EDGE);
+  return new File([await new Promise(ok => c.toBlob(ok, 'image/jpeg', .9))], `토끼 살려_${m}m.jpg`, { type: 'image/jpeg' });
 }

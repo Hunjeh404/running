@@ -5,6 +5,7 @@ import { rig, act, thump, gaze, toward } from './motion.js';
 import { effects } from './fx.js';
 import { direct, LOOP, SWING } from './film.js';
 import { praise, card, W, H } from './record.js';
+import { sweat } from './sweat.js';
 import { weather } from './zones.js';
 import { forest, obstacle, blob } from './forest.js';
 
@@ -50,7 +51,7 @@ const G = { mode: 'load', t: 0, dist: 0, sp: 13, slow: 0, lane: 0, vy: 0, inv: 0
 const V0 = 15, V1 = 36, JUMP = 10.6, FALL = 34;
 // 난이도 0→1: 300m에 0.42, 600m에 0.66, 1000m에 0.84. 속도·간격·배치·덮치기가 모두 이 값을 따른다
 const hard = () => 1 - Math.exp(-G.dist / 550), leadTime = () => lerp(1.1, .82, hard());
-const prey = new T.Vector3(); let rab, pack = [], wood, sky, fx, obs = [], marks = [], attacks = [];
+const prey = new T.Vector3(); let rab, pack = [], wood, sky, fx, wet, obs = [], marks = [], attacks = [];
 const busy = c => attacks.find(a => a.c === c && !(a.delay > 0));
 const spots = [0, 1].map(() => { const ring = new T.Mesh(blob, soft('#ffd04a', .95, { hard: 1, ring: .84 })), dark = new T.Mesh(blob, soft('#061219', .72, { hard: .8 })); for (const q of [ring, dark]) { q.rotation.x = -Math.PI / 2; q.position.y = .05; q.renderOrder = 2; q.visible = false; q.frustumCulled = false; scene.add(q); } return { ring, dark }; });
 const calmSpots = () => spots.forEach(q => q.ring.visible = q.dark.visible = false);
@@ -105,9 +106,9 @@ function freeze(c) {
   return () => { Object.assign(c, keep); c.box.visible = seen; for (const [o, p, q, s] of parts) { o.position.copy(p); o.quaternion.copy(q); o.scale.copy(s); } place(c, c.yaw); };
 }
 function snap() {
-  const back = [rab, ...pack].map(freeze), hide = [pts, ...fx.traces, ...obs.map(q => q.o), ...spots.flatMap(q => [q.ring, q.dark])].filter(o => o.visible), bend = U.uBend.value.x, there = { ...stage, rab, pack, wood: { at() { } } };
+  const back = [...[rab, ...pack].map(freeze), wet.keep()], hide = [pts, ...fx.traces, ...obs.map(q => q.o), ...spots.flatMap(q => [q.ring, q.dark])].filter(o => o.visible), bend = U.uBend.value.x, there = { ...stage, rab, pack, wood: { at() { } } };
   for (const o of hide) o.visible = false; U.uBend.value.x = 0; R.setPixelRatio(1); R.setSize(W, H, false); cam.aspect = W / H;
-  for (let i = 14; i >= 0; i--) direct('front', 2.3 - i / 24, 1 / 24, there);
+  for (let i = 14; i >= 0; i--) { direct('front', 2.3 - i / 24, 1 / 24, there); wet.step(1 / 24, rab, 15, true); }
   cam.position.set(1.1, 1.25, -5.55); cam.lookAt(0, 1.98, 1.2);      // 세로로 긴 그림이라 조금 물러나고, 위쪽에 글자 자리를 비운다
   backdrop(); sky.move(0, 0, H / (2 * Math.tan(cam.fov * Math.PI / 360)), true); R.render(scene, cam); const file = card(R.domElement, Math.floor(G.dist));
   for (const f of back) f(); for (const o of hide) o.visible = true; U.uBend.value.x = bend; size(); return file;
@@ -119,7 +120,7 @@ function film(real) {
   const dt = clamp(real, .001, .05); G.film += dt; U.uBend.value.x = 0; U.uTime.value += dt;
   if (G.mode === 'title') { G.film %= LOOP; direct('front', G.film, dt, stage); }
   else { direct('swing', Math.min(G.film, SWING), dt, stage); if (G.film >= SWING) return handover(); }
-  backdrop(); sky.move(dt, 15, R.domElement.height / (2 * Math.tan(cam.fov * Math.PI / 360)), true); fx.update(dt, 15, G.mode === 'title' ? .2 : .5, cam); particles(dt, 15);
+  backdrop(); sky.move(dt, 15, R.domElement.height / (2 * Math.tan(cam.fov * Math.PI / 360)), true); fx.update(dt, 15, G.mode === 'title' ? .2 : .5, cam); wet.step(dt, rab, 15, true); particles(dt, 15);
 }
 // 연출이 끝난 자세 그대로 조작을 넘겨받는다
 function handover() { const lesson = G.lesson; start(lesson); Object.assign(G, { view: 0, camH: 4.75, fov: 3, t: 0, roll: 0 }); pack.forEach((c, i) => { c.x = HOME[i][0] + Math.sin(i * 2) * .16; c.z = HOME[i][1] + Math.sin(i) * .24; c.big = 1; }); }
@@ -207,7 +208,7 @@ function step(real) {
   G.fov = near(G.fov, still ? 0 : run ? 3 + fast * 11 + (G.slide > 0 ? 5 : 0) - (G.hold > 0 ? 5 : 0) : 0, 5, real); cam.fov = (tall ? 62 : 48) + G.fov * (1 - v); cam.updateProjectionMatrix();
   backdrop();
   if (caught) { U.uDim.value = near(U.uDim.value, G.end > .9 ? .66 : 0, 2.2, dt); if (G.end > 1.9 && $('over').hidden && $('card').hidden) { $('res').textContent = Math.floor(G.dist) + 'm'; $('praise').textContent = praise(Math.floor(G.dist)); $('over').hidden = false; $('dist').hidden = true; } }
-  sky.move(dt, G.frozen ? 0 : G.sp, R.domElement.height / (2 * Math.tan(cam.fov * Math.PI / 360)), still); fx.update(dt, G.sp, run ? .25 + fast * .75 : 0, cam); particles(dt, G.sp);
+  sky.move(dt, G.frozen ? 0 : G.sp, R.domElement.height / (2 * Math.tan(cam.fov * Math.PI / 360)), still); fx.update(dt, G.sp, run ? .25 + fast * .75 : 0, cam); wet.step(dt, rab, G.sp, run); particles(dt, G.sp);
 }
 
 // ---------- 처음 하는 사람을 위한 연습 ----------
@@ -254,7 +255,7 @@ $('shut').onclick = () => { $('card').hidden = true; $('over').hidden = false; }
 let last = 0, slowN = 0;
 function loop(now) { requestAnimationFrame(loop); const d = (now - last) / 1000; last = now; if (d > .026 && d < .2) { if (++slowN > 90 && ratio > 1) { ratio = Math.max(1, ratio - .35); slowN = 0; size(); } } else slowN = Math.max(0, slowN - 1); longTap(); step(clamp(d, .001, .05)); R.render(scene, cam); }
 try {
-  wood = forest(scene); sky = weather(scene); sky.set(0); fx = effects(scene, still);
+  wood = forest(scene); sky = weather(scene); sky.set(0); fx = effects(scene, still); wet = sweat(scene);
   [rab, ...pack] = await Promise.all([load('rabbit', 1.45, 0), load('tiger', 1.55, .4), load('bear', 1.55, .4), load('lion', 1.6, .4)]);
   G.mode = 'title'; $('go').disabled = false; $('go').textContent = '도망치기';
   if (window.__test) window.game = { G, U, get sky() { return sky; }, get wood() { return wood; }, cam, T, stage, direct, place, play, film, slide, step, snap, draw: () => R.render(scene, cam), start, side, jump, get rab() { return rab; }, get obs() { return obs; }, get attacks() { return attacks; }, info: R.info }; else requestAnimationFrame(t => { last = t; loop(t); });

@@ -94,10 +94,10 @@ function hurt() {
   G.danger = 7 + 4 * hard(); G.inv = 1.2; G.slow = 1;
 }
 const barred = n => G.frozen && LESSON[G.tut.i].want !== n;
-const jump = () => { if (G.mode !== 'run' || barred('jump')) return; G.slide = 0; if (rab.y < .02) { G.vy = JUMP; thump(rab, -2.4); puff(rab.x, .1, .3, 8, DUST, 1.8, .32); } else if (G.vy < 0) G.want = G.t; };
+const jump = () => { if (G.mode !== 'run' || barred('jump')) return; G.slide = 0; if (rab.y < .02) { G.vy = JUMP; thump(rab, -2.4); puff(rab.x, .1, .3, 8, DUST, 1.8, .32); } else G.want = G.t; };      // 공중이면 기억해 두었다가 닿자마자 뛴다
 const side = d => { if (G.mode === 'run' && !barred('side')) { const l = clamp(G.lane + d, -1, 1); if (l !== G.lane) puff(rab.x, .1, .2, 6, DUST, 1.6, .28); G.lane = l; } };
 // 미끄러지기: 누르고 있는 동안 이어진다(최소 .5초, 최대 1.1초). 공중이면 바로 내려꽂는다
-const slide = () => { if (G.mode !== 'run' || G.slide > 0 || barred('slide')) return; if (rab.y > .05) G.vy = Math.min(G.vy, -17); G.slide = .001; G.held = true; fx.burst(.45); puff(rab.x, .1, .2, 9, DUST, 2.2, .34); };
+const slide = () => { if (G.mode !== 'run' || G.slide > 0 || barred('slide')) return; if (rab.y > .05) G.vy = Math.min(G.vy, -17); G.want = null; G.slide = .001; G.held = true; fx.burst(.45); puff(rab.x, .1, .2, 9, DUST, 2.2, .34); };
 const smash = (q, z) => { const x = q.o.position.x, w = q.kind === 'beam'; fx.chunks(w ? 1 : 0, w ? 0 : x, w ? 1.4 : .5, z, w ? 26 : 10, w ? 6 : 1, w ? 8 : 7); puff(w ? 0 : x, .8, z, w ? 16 : 8, BITS, 4, .34, .7, 9); if (w) puff(0, 1.8, z, 12, LEAF, 4, .18, 1, 5); G.shake = Math.max(G.shake, w ? .3 : .16); q.gone = 1; };
 
 // 붙잡히는 순간, 앞에서 마주 본 추격 장면을 공유용으로 한 장 찍고 하던 자세로 되돌린다
@@ -149,7 +149,7 @@ function step(real) {
   const mv = G.frozen ? 0 : G.sp * dt; wood.move(mv, G.dist); if (run) sky.set(G.dist);
 
   // 토끼
-  if (run || caught) { G.vy -= FALL * dt; rab.y += G.vy * dt; if (rab.y <= 0) { if (G.vy < -4) { puff(rab.x, .1, .2, 7, DUST, 1.8, .32); thump(rab, clamp(-G.vy * .24, 0, 3.4)); } rab.y = 0; G.vy = 0; if (G.want !== null && G.t - G.want < .18) { G.want = null; jump(); } } }
+  if (run || caught) { G.vy -= FALL * dt; rab.y += G.vy * dt; if (rab.y <= 0) { if (G.vy < -4) { puff(rab.x, .1, .2, 7, DUST, 1.8, .32); thump(rab, clamp(-G.vy * .24, 0, 3.4)); } rab.y = 0; G.vy = 0; if (G.want !== null && G.t - G.want < .34) { G.want = null; jump(); } } }
   if (G.slide > 0) { G.slide += dt; if ((!G.held && G.slide > .5) || G.slide > 1.1 || !run) G.slide = 0; }
   const low = G.slide > 0 && rab.y < .25, tx = run ? G.lane * LANE : rab.x, ox = rab.x; rab.x = near(rab.x, tx, run ? 18 : 4, dt); const vx = (rab.x - ox) / Math.max(dt, 1e-4); rab.long = low ? 1.7 : 1.05;
   if (!caught) {
@@ -241,12 +241,20 @@ function finish() { G.tut = null; G.frozen = false; $('tut').hidden = true; $('d
 const learned = () => { try { return localStorage.getItem('rabbit-chase-lesson') === '1'; } catch { return false; } };
 
 // ---------- 조작 ----------
-let tp = null, swiped = false;
-addEventListener('pointerdown', e => { if (e.target.closest('button')) return; tp = [e.clientX, e.clientY, performance.now()]; swiped = false; });
-addEventListener('pointermove', e => { if (!tp || swiped) return; const x = e.clientX - tp[0], y = e.clientY - tp[1]; if (Math.max(Math.abs(x), Math.abs(y)) < 26) return; if (Math.abs(x) > Math.abs(y)) { side(Math.sign(x)); if (G.slide > 0) { tp = [e.clientX, e.clientY, tp[2]]; return; } } else if (y < 0) jump(); swiped = true; });
-for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => { tp = null; G.held = false; });
+// 마지막에 닿은 손가락만 따라간다. 한 번 민 뒤 떼지 않아도 방향을 꺾으면 새 동작으로 받는다
+let tp = null;
+function swipe(e, min) {
+  const x = e.clientX - tp.x, y = e.clientY - tp.y, w = Math.abs(x), h = Math.abs(y); if (Math.max(w, h) < min) return;
+  const to = h > w * .85 ? (y < 0 ? 'up' : 'down') : x < 0 ? 'left' : 'right'; tp.x = e.clientX; tp.y = e.clientY;      // 비스듬하면 위아래로 본다
+  if (to === tp.did) return; tp.did = to;
+  if (to === 'up') jump(); else if (to !== 'down') { side(to === 'left' ? -1 : 1); if (G.slide > 0) tp.did = null; }
+}
+addEventListener('pointerdown', e => { if (e.target.closest('button')) return; tp = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), did: null }; });
+addEventListener('pointermove', e => { if (tp && e.pointerId === tp.id) { tp.far = Math.hypot(e.clientX - tp.x, e.clientY - tp.y) > 10; swipe(e, tp.did ? 36 : 22); } });
+addEventListener('pointerup', e => { if (!tp || e.pointerId !== tp.id) return; if (!tp.did && !G.held && performance.now() - tp.t < 250) swipe(e, 12); tp = null; G.held = false; });      // 짧게 튕긴 것도 받는다
+addEventListener('pointercancel', e => { if (tp && e.pointerId === tp.id) { tp = null; G.held = false; } });
 addEventListener('contextmenu', e => { if (e.target.id !== 'shot') e.preventDefault(); });
-const longTap = () => { if (tp && !swiped && performance.now() - tp[2] > 130) { if (!G.held) slide(); } };
+const longTap = () => { if (tp && !tp.did && !G.held && performance.now() - tp.t > (tp.far ? 240 : 130)) slide(); };      // 천천히 밀기 시작한 손가락은 조금 더 기다린다
 addEventListener('keydown', e => { if (e.repeat) return; const k = e.key; if (k === 'ArrowLeft') side(-1); else if (k === 'ArrowRight') side(1); else if (k === 'ArrowUp' || (k === ' ' && G.mode === 'run')) { e.preventDefault(); jump(); } else if (k === 'ArrowDown') { e.preventDefault(); slide(); } });
 addEventListener('keyup', e => { if (e.key === 'ArrowDown') G.held = false; });
 let knows = learned(); $('learn').hidden = !knows;
@@ -273,5 +281,5 @@ try {
   [rab, ...pack] = await Promise.all([load('rabbit', 1.45, 0), load('tiger', 1.55, .4), load('bear', 1.55, .4), load('lion', 1.6, .4)]);
   G.mode = 'title'; $('go').disabled = false; $('go').textContent = '도망치기';
   if (/^#\d{1,5}$/.test(location.hash)) { const m = +location.hash.slice(1); history.replaceState(null, '', location.pathname); G.dist = m; sky.set(m); shot = snap(); G.dist = 0; sky.set(0); show(); }
-  if (window.__test) window.game = { G, U, get sky() { return sky; }, get wood() { return wood; }, cam, T, stage, direct, place, play, film, slide, step, snap, draw: () => R.render(scene, cam), start, side, jump, get rab() { return rab; }, get obs() { return obs; }, get attacks() { return attacks; }, info: R.info }; else requestAnimationFrame(t => { last = t; loop(t); });
+  if (window.__test) window.game = { G, U, tick: longTap, get sky() { return sky; }, get wood() { return wood; }, cam, T, stage, direct, place, play, film, slide, step, snap, draw: () => R.render(scene, cam), start, side, jump, get rab() { return rab; }, get obs() { return obs; }, get attacks() { return attacks; }, info: R.info }; else requestAnimationFrame(t => { last = t; loop(t); });
 } catch (e) { console.error(e); $('go').textContent = '불러오지 못했습니다'; $('msg').textContent = '인터넷 연결을 확인하고 새로고침해 주세요.'; }

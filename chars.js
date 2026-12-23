@@ -17,7 +17,7 @@ export async function loadChar(kind, night = 0) {
   g.setAttribute('skinIndex', new T.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new T.BufferAttribute(sw, 4)); g.setIndex(new T.BufferAttribute(raw(d.idx, Uint16Array), 1));
   const m = new T.Group(), J = {}; for (const k of ORDER) { J[k] = new T.Bone(); J[k].name = k; J[k].rotation.order = 'YXZ'; }
   for (const k of ORDER) { const p = UP[k], q = d.joints[k], o = p ? d.joints[p] : [0, 0, 0]; J[k].position.set(q[0] - o[0], q[1] - o[1], q[2] - o[2]); J[k].userData.base = J[k].position.clone(); (p ? J[p] : m).add(J[k]); }
-  m.updateMatrixWorld(true); const sk = new T.Skeleton(ORDER.map(k => J[k])), mesh = new T.SkinnedMesh(g, charMat(map, d.uv, night)), line = new T.SkinnedMesh(g, ink(.0095, true));
+  m.updateMatrixWorld(true); const sk = new T.Skeleton(ORDER.map(k => J[k])), mesh = new T.SkinnedMesh(g, charMat(map, d.uv, night, [d.joints.head[0], d.joints.head[1] + .17, d.joints.head[2]])), line = new T.SkinnedMesh(g, ink(.0095, true));
   for (const q of [mesh, line]) { m.add(q); q.bind(sk, new T.Matrix4()); q.frustumCulled = false; }
   // 얼굴 표면의 앞뒤 깊이: 눈을 얼굴 곡면에 딱 붙일 때 쓴다
   const face = []; for (let i = 0; i < n; i++) if ((b0[i] === 2 || (b1[i] === 2 && w[i] > 120)) && nor[i * 3 + 2] > 25) face.push(i);

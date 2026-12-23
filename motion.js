@@ -56,7 +56,7 @@ export function rig(c) {
 const nod = c => { const h = c.J.head, b = h.userData.base, p = max(0, -h.rotation.x), q = c.kind === 'lion' ? max(0, h.rotation.x) : 0; h.position.set(b.x, b.y - .085 * p + .10 * q, b.z + .02 * p + .20 * q); };
 // 자세 적용. k=따라가는 빠르기, ear=귀를 눕히는 정도
 export function act(c, name, o, dt, k = 26, ear = .1) {
-  const P = POSE[name](c, o), J = c.J, f = 1 - exp(-k * dt), S = c.S;
+  c.act = name; const P = POSE[name](c, o), J = c.J, f = 1 - exp(-k * dt), S = c.S;
   for (const j of [...JOINTS, 'hipPos', 'footL', 'footR']) { const t = P[j], u = c.cur[j] ??= [...t]; for (let i = 0; i < t.length; i++) u[i] = lerp(u[i], t[i], f); }
   for (const j of JOINTS) J[j].rotation.set(...c.cur[j], 'YXZ'); nod(c);
   const b = J.hip.userData.base, th = c.cur.hip[0], h = [...c.cur.hipPos]; h[1] += max(0, .078 * cos(th) + .2 * sin(max(0, th)) - b.y);   // 숙인 만큼 몸을 들어 배가 땅에 묻히지 않게
@@ -68,7 +68,7 @@ export function act(c, name, o, dt, k = 26, ear = .1) {
   const L = c.bun ? 1 : .35; J.earL.rotation.set(clamp(e, -1.5, .6) * L, 0, clamp(z, -.6, .6) * L + (o.droop || 0) * -1); J.earR.rotation.set(clamp(e, -1.5, .6) * L, 0, clamp(z, -.6, .6) * L + (o.droop || 0)); J.tipL.rotation.set(clamp(tip, -.8, .8), 0, z * .6); J.tipR.rotation.set(clamp(tip, -.8, .8), 0, z * .6);
   const a = spring(S.t1, -.1 - c.vy * .1, 120, 10, dt), a2 = spring(S.t2, a * .9, 95, 8, dt), a3 = spring(S.t3, a2 * .9, 80, 7, dt), w = spring(S.y1, .34 * sin(W * c.ph * .5 + c.off) - c.vx * .05, 90, 9, dt), w2 = spring(S.y2, w * 1.1, 80, 7.5, dt), w3 = spring(S.y3, w2 * 1.1, 70, 6.5, dt);
   J.tail.rotation.set(a, w, 0); J.tail2.rotation.set(a2 * .7, w2 * .8, 0); J.tail3.rotation.set(a3 * .7, w3 * .8, 0);
-  const q = clamp(spring(S.sq, o.squash || 0, 210, 14, dt), -.32, .28); c.m.scale.set(c.scale * (1 - q * .45), c.scale * (1 + q), c.scale * (1 - q * .45));
+  const st = name === 'hop' ? .15 * sin(W * (c.ph - .1)) : name === 'chase' ? .07 * sin(2 * W * (c.ph - .12)) : name === 'air' ? .17 * abs(clamp(o.v, -1, 1)) : name === 'leap' ? .15 * sin(PI * min(1, o.p * 1.15)) : name === 'coil' ? -.20 : 0, q = clamp(spring(S.sq, st, 260, 15, dt), -.42, .42); c.m.scale.set(c.scale * (1 - q * .45), c.scale * (1 + q), c.scale * (1 - q * .45));
 }
 export const thump = (c, v) => { c.S.sq.v -= v; };        // 착지·충격으로 납작해지기
 

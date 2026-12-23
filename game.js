@@ -38,7 +38,7 @@ const N = 240, P = [], pg = new T.BufferGeometry(), pp = new Float32Array(N * 3)
 pg.setAttribute('position', new T.BufferAttribute(pp, 3)); pg.setAttribute('c', new T.BufferAttribute(pc, 4)); pg.setAttribute('s', new T.BufferAttribute(ps, 1));
 const pts = new T.Points(pg, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...U, uH: { value: 1 } },
   vertexShader: 'uniform vec2 uBend; uniform float uH; attribute vec4 c; attribute float s; varying vec4 v; void main(){ v=c; vec4 w=vec4(position,1.); w.x+=uBend.x*w.z*w.z; w.y-=uBend.y*w.z*w.z; vec4 e=viewMatrix*w; gl_Position=projectionMatrix*e; gl_PointSize=s*uH/-e.z; }',
-  fragmentShader: 'uniform float uDim; varying vec4 v; void main(){ vec2 q=gl_PointCoord-.5; float r=length(q)/(.93+.07*sin(atan(q.y,q.x)*3.+v.r*40.)); if(r>.5) discard; gl_FragColor=vec4(v.rgb*(1.-uDim),v.a*smoothstep(.5,.42,r)); }' }));
+  fragmentShader: 'uniform float uDim; varying vec4 v; void main(){ vec2 q=gl_PointCoord-.5; float k=.5*sqrt(min(1.,v.a*1.9)), r=length(q)/(.82+.18*abs(sin(atan(q.y,q.x)*2.5+v.r*40.))); if(r>k||v.a<.01) discard; vec3 c=v.rgb*(length(q-vec2(-.09,-.1))>k*.86?.72:1.12); gl_FragColor=vec4(c*(1.-uDim),1.); }' }));
 pts.frustumCulled = false; pts.renderOrder = 6; scene.add(pts);
 for (let i = 0; i < N; i++) P.push({ t: 1, l: 1, x: 0, y: -9, z: 0, vx: 0, vy: 0, vz: 0, s: 0, c: [1, 1, 1], g: 0 });
 let pi = 0;
@@ -78,6 +78,7 @@ function start(lesson) {
   wood.reset(); sky.set(0);
   for (const q of obs) scene.remove(q.o); obs = []; marks = []; attacks = []; calmSpots(); G.tut = lesson === true ? { i: -1, wait: 1.3 } : null; G.frozen = false; $('tut').hidden = !G.tut; say(null);
   Object.assign(G, { mode: 'run', dist: 0, sp: V0, slow: 0, lane: 0, vy: 0, inv: 0, danger: 0, next: 0, rows: 0, want: null, end: 0, hold: 0, slide: 0, held: false });
+  for (const c of [rab, ...pack]) c.at = null;      // 새로 시작할 때 자리 이동은 잔상을 남기지 않는다
   Object.assign(rab, { x: 0, y: 0, z: 0 }); rab.m.rotation.set(0, 0, 0); rab.m.position.y = 0; U.uDim.value = 0; fx.burst(1);
   pack.forEach((c, i) => { c.x = HOME[i][0]; c.z = HOME[i][1]; c.y = 0; });
   $('title').hidden = $('over').hidden = true; $('dist').hidden = !!G.tut;
@@ -107,9 +108,9 @@ function freeze(c) {
 }
 function snap() {
   const back = [...[rab, ...pack].map(freeze), wet.keep()], hide = [pts, ...fx.traces, ...obs.map(q => q.o), ...spots.flatMap(q => [q.ring, q.dark])].filter(o => o.visible), bend = U.uBend.value.x, there = { ...stage, rab, pack, wood: { at() { } } };
-  for (const o of hide) o.visible = false; U.uBend.value.x = 0; R.setPixelRatio(1); R.setSize(W, H, false); cam.aspect = W / H;
+  for (const o of hide) o.visible = false; U.uBend.value.x = 0; for (const c of [rab, ...pack]) trail(c, 0, 0, 0); R.setPixelRatio(1); R.setSize(W, H, false); cam.aspect = W / H;
   for (let i = 14; i >= 0; i--) { direct('front', 2.3 - i / 24, 1 / 24, there); wet.step(1 / 24, rab, 15, true); }
-  cam.position.set(1.1, 1.25, -5.55); cam.lookAt(0, 1.98, 1.2);      // 세로로 긴 그림이라 조금 물러나고, 위쪽에 글자 자리를 비운다
+  cam.position.set(1.1, 1.25, -5.55); cam.lookAt(0, 2.07, 1.2);      // 세로로 긴 그림이라 조금 물러나고, 위쪽에 글자 자리를 비운다
   backdrop(); sky.move(0, 0, H / (2 * Math.tan(cam.fov * Math.PI / 360)), true); R.render(scene, cam); const file = card(R.domElement, Math.floor(G.dist));
   for (const f of back) f(); for (const o of hide) o.visible = true; U.uBend.value.x = bend; size(); return file;
 }
@@ -120,12 +121,21 @@ function film(real) {
   const dt = clamp(real, .001, .05); G.film += dt; U.uBend.value.x = 0; U.uTime.value += dt;
   if (G.mode === 'title') { G.film %= LOOP; direct('front', G.film, dt, stage); }
   else { direct('swing', Math.min(G.film, SWING), dt, stage); if (G.film >= SWING) return handover(); }
-  backdrop(); sky.move(dt, 15, R.domElement.height / (2 * Math.tan(cam.fov * Math.PI / 360)), true); fx.update(dt, 15, G.mode === 'title' ? .2 : .5, cam); wet.step(dt, rab, 15, true); particles(dt, 15);
+  backdrop(); sky.move(dt, 15, R.domElement.height / (2 * Math.tan(cam.fov * Math.PI / 360)), true); fx.update(dt, 15, G.mode === 'title' ? .2 : .5, cam); wet.step(dt, rab, 15, true); particles(dt, 15); expose(dt);
 }
 // 연출이 끝난 자세 그대로 조작을 넘겨받는다
 function handover() { const lesson = G.lesson; start(lesson); Object.assign(G, { view: 0, camH: 4.75, fov: 3, t: 0, roll: 0 }); pack.forEach((c, i) => { c.x = HOME[i][0] + Math.sin(i * 2) * .16; c.z = HOME[i][1] + Math.sin(i) * .24; c.big = 1; }); }
-function live() { G.mode = 'film'; G.film = 0; fx.flash(1); fx.burst(1); }
+function live() { for (const c of [rab, ...pack]) c.at = null; G.mode = 'film'; G.film = 0; fx.flash(1); fx.burst(1); }
 function play(lesson) { G.lesson = lesson; $('title').hidden = $('over').hidden = true; live(); }
+// 손으로 그린 것처럼 캐릭터 자세만 초당 12장으로 묶는다. 위치·카메라·배경은 부드럽게 둔다
+let clock = 0;
+const trail = (c, x, y, z) => { for (const q of c.m.children) if (q.isMesh) q.material.uniforms.uSmear.value.set(x, y, z); };
+function expose(dt) {
+  clock += dt; U.uDraw.value = Math.floor(clock * 12) % 3;
+  [rab, ...pack].forEach((c, i) => { const n = Math.floor(clock * 12 + (i === 2 ? .5 : 0)), O = [c.m, ...Object.values(c.J)];
+    if (n !== c.n || c.act !== c.was) { const p = c.at ?? [c.x, c.y, c.z], v = [p[0] - c.x, p[1] - c.y, p[2] - c.z], l = Math.hypot(...v), k = c.at && l > .16 ? Math.min(.62, (l - .16) * .95) / l : 0; c.n = n; c.was = c.act; c.at = [c.x, c.y, c.z]; trail(c, v[0] * k, v[1] * k, v[2] * k); c.cel = O.map(o => [o.position.clone(), o.quaternion.clone(), o.scale.clone()]); }
+    else O.forEach((o, j) => { o.position.copy(c.cel[j][0]); o.quaternion.copy(c.cel[j][1]); o.scale.copy(c.cel[j][2]); }); });
+}
 const backdrop = () => { wood.back.position.x = cam.position.x; wood.back.position.z = cam.position.z; wood.back.rotation.y = U.uBend.value.x * 40; };
 
 function step(real) {
@@ -208,7 +218,7 @@ function step(real) {
   G.fov = near(G.fov, still ? 0 : run ? 3 + fast * 11 + (G.slide > 0 ? 5 : 0) - (G.hold > 0 ? 5 : 0) : 0, 5, real); cam.fov = (tall ? 62 : 48) + G.fov * (1 - v); cam.updateProjectionMatrix();
   backdrop();
   if (caught) { U.uDim.value = near(U.uDim.value, G.end > .9 ? .66 : 0, 2.2, dt); if (G.end > 1.9 && $('over').hidden && $('card').hidden) { $('res').textContent = Math.floor(G.dist) + 'm'; $('praise').textContent = praise(Math.floor(G.dist)); $('over').hidden = false; $('dist').hidden = true; } }
-  sky.move(dt, G.frozen ? 0 : G.sp, R.domElement.height / (2 * Math.tan(cam.fov * Math.PI / 360)), still); fx.update(dt, G.sp, run ? .25 + fast * .75 : 0, cam); wet.step(dt, rab, G.sp, run); particles(dt, G.sp);
+  sky.move(dt, G.frozen ? 0 : G.sp, R.domElement.height / (2 * Math.tan(cam.fov * Math.PI / 360)), still); fx.update(dt, G.sp, run ? .25 + fast * .75 : 0, cam); wet.step(dt, rab, G.sp, run); particles(dt, G.sp); expose(dt);
 }
 
 // ---------- 처음 하는 사람을 위한 연습 ----------

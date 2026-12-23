@@ -8,7 +8,7 @@ const pick = a => a[Math.floor(rnd(a.length))];
 
 export const U = { uBend: { value: new T.Vector2(0, .0011) }, uTime: { value: 0 }, uDim: { value: 0 }, uL: { value: new T.Vector3(-.55, .8, -.25).normalize() },
   // 구역마다 바뀌는 색(zones.js). 처음 값은 오프닝 영상과 같은 달빛 숲
-  uDark: { value: new T.Vector3(.045, .115, .17) }, uBack: { value: new T.Vector3(.18, .37, .58) }, uFront: { value: new T.Vector3(.21, .43, .66) }, uCore: { value: new T.Vector3(.14, .20, .20) }, uMist: { value: new T.Vector3(.27, .46, .58) }, uThick: { value: 1 }, uShade: { value: new T.Vector3(1, 1, 1) }, uLit: { value: new T.Vector3(1, 1, 1) }, uLeaf: { value: new T.Vector4() }, uSoil: { value: new T.Vector4() }, uSnow: { value: 0 }, uBolt: { value: 0 } };
+  uDark: { value: new T.Vector3(.045, .115, .17) }, uBack: { value: new T.Vector3(.18, .37, .58) }, uFront: { value: new T.Vector3(.21, .43, .66) }, uCore: { value: new T.Vector3(.14, .20, .20) }, uMist: { value: new T.Vector3(.27, .46, .58) }, uThick: { value: 1 }, uShade: { value: new T.Vector3(1, 1, 1) }, uLit: { value: new T.Vector3(1, 1, 1) }, uLeaf: { value: new T.Vector4() }, uSoil: { value: new T.Vector4() }, uSnow: { value: 0 }, uBolt: { value: 0 }, uDraw: { value: 0 } };
 
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
 const tex = (c, ws = T.RepeatWrapping, wt = ws) => { const t = new T.CanvasTexture(c); t.wrapS = ws; t.wrapT = wt; t.anisotropy = 8; return t; };
@@ -85,26 +85,35 @@ export function paint(o = {}) {
       #endif
       w=bend(w); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
     fragmentShader: `uniform sampler2D uMap,uSun,uAo; uniform vec3 uL,uCh,uShade,uLit; uniform vec4 uLeaf,uSoil; uniform float uSnow; varying vec3 vC,vN,vW; varying vec2 vUv,vB; ${FOG}
-      void main(){ vec4 t=texture2D(uMap,vUv); vec3 c; float ao=vB.y;
+      void main(){ vec3 c; float ao=vB.y;
+      #ifdef GROUND
+        vec4 t=texture2D(uMap,vUv,2.6);
+      #else
+        #ifdef LEAF
+        vec4 t=texture2D(uMap,vUv);
+        #else
+        vec4 t=texture2D(uMap,vUv,2.4);
+        #endif
+      #endif
       #ifdef GROUND
         float L=mix(dot(texture2D(uSun,vB).rgb,uCh),.55,smoothstep(.44,.5,abs(vB.x-.5))); ao=mix(dot(texture2D(uAo,vB).rgb,uCh),.8,smoothstep(.44,.5,abs(vB.x-.5)));
         vec3 q=mix(t.rgb,uSoil.rgb*(.35+1.5*dot(t.rgb,vec3(.3,.5,.2))),uSoil.a);
         q=mix(q,vec3(.80,.87,.95)*(.72+.38*t.r),uSnow*smoothstep(.02,.42,vB.x*0.+abs(vW.x)*.10+(t.g-.35)*.55));
-        c=q*vC*mix(vec3(.50,.61,.74)*uShade,vec3(1.13,1.15,1.08)*uLit,smoothstep(.18,.52,L));
+        c=q*vC*mix(vec3(.50,.61,.74)*uShade,vec3(1.06,1.09,1.04)*uLit,smoothstep(.31,.37,L));
       #else
         #ifdef LEAF
-          if(t.a<.45) discard; float d=vB.x*max(dot(vN,uL),0.)*(vN.y>.85?.22:.75)+(t.r-.48)*1.05, a=smoothstep(.05,.2,d), b=smoothstep(.50,.72,d);
+          if(t.a<.45) discard; vec4 u=texture2D(uMap,vUv,3.2); t.r=mix(t.r,u.r/max(u.a,.35),.72); float d=vB.x*max(dot(vN,uL),0.)*(vN.y>.85?.22:.75)+(t.r-.48)*1.05, a=smoothstep(.10,.15,d), b=smoothstep(.60,.66,d);
           vec3 q=mix(vC,uLeaf.rgb*(.45+1.7*vC.g),uLeaf.a); q=mix(q,vec3(.72,.80,.88),uSnow*smoothstep(.45,.75,t.r)*.8);
-          c=mix(q*mix(vec3(.42,.55,.66)*uShade,vec3(.92,1.06,1.02)*uLit,a),q*1.62*uLit+vec3(.07,.15,.12)*(1.-uLeaf.a),b);
+          c=mix(q*mix(vec3(.42,.55,.66)*uShade,vec3(.92,1.06,1.02)*uLit,a),q*1.38*uLit+vec3(.05,.10,.09)*(1.-uLeaf.a),b);
         #else
           #ifdef BAKE
             float L=vB.x;
           #else
             float L=max(dot(normalize(vN),uL),0.);
           #endif
-          float d=L*1.15+(t.r-.5)*.62, a=smoothstep(.10,.24,d), b=smoothstep(.62,.84,d);
+          float d=L*1.15+(t.r-.5)*.34, a=smoothstep(.14,.19,d), b=smoothstep(.72,.78,d);
           vec3 q=mix(vC,vec3(.80,.87,.95),uSnow*smoothstep(.42,.62,normalize(vN).y+(t.r-.5)*.5));
-          c=mix(q*mix(vec3(.36,.48,.60)*uShade,vec3(.90,1.04,1.04)*uLit,a),q*1.5*uLit+vec3(.06,.12,.11),b)*mix(.62,1.,smoothstep(.10,.24,t.r));
+          c=mix(q*mix(vec3(.36,.48,.60)*uShade,vec3(.90,1.04,1.04)*uLit,a),q*1.5*uLit+vec3(.06,.12,.11),b)*mix(.8,1.,smoothstep(.10,.24,t.r));
         #endif
       #endif
       c*=mix(vec3(.38,.42,.56),vec3(1.),smoothstep(.05,.85,ao));
@@ -114,46 +123,49 @@ export function paint(o = {}) {
 
 // 캐릭터·장애물 외곽선
 export function ink(w, skinned) {
-  return new T.ShaderMaterial({ side: T.BackSide, uniforms: { ...U, uW: { value: w } }, defines: skinned ? { BRUSH: 1 } : {},
+  return new T.ShaderMaterial({ side: T.BackSide, uniforms: { ...U, uW: { value: w }, uSmear: { value: new T.Vector3() } }, defines: skinned ? { BRUSH: 1 } : {},
     vertexShader: charVert(`float br=1.;
     #ifdef BRUSH
-    br=.5+.8*smoothstep(-.9,.9,sin(position.x*31.+position.y*23.)+sin(position.y*41.-position.z*29.)*.8);   // 붓처럼 굵기가 들쭉날쭉한 선
+    vec3 wn=normalize(mat3(modelMatrix)*objectNormal); br=mix(1.75,.42,smoothstep(-.55,.75,dot(wn,uL)))*(.86+.28*sin(position.x*19.+position.y*13.+uDraw*2.1)); br*=1.+.55*smoothstep(4.,9.,length((modelMatrix*vec4(transformed,1.)).xyz-cameraPosition));
     #endif
     transformed+=normalize(objectNormal)*uW*br;`),
-    fragmentShader: `varying vec3 vW; ${FOG} void main(){ gl_FragColor=vec4(fogit(vec3(.075,.065,.09),vW),1.); }` });
+    fragmentShader: `varying vec3 vW; ${FOG} void main(){ gl_FragColor=vec4(fogit(vec3(.115,.06,.075),vW),1.); }` });
 }
 function charVert(extra) {
   return `#include <common>
   #include <skinning_pars_vertex>
-  ${BEND} uniform float uW; varying vec3 vN,vW;
+  ${BEND} uniform float uW,uDraw; uniform vec3 uL,uSmear,uHead; varying vec3 vN,vW;
   #ifdef ART
-  attribute vec3 mixw; varying vec3 vO,vMix; varying float vChin;
+  attribute vec3 mixw; varying vec3 vO,vMix; varying float vChin,vFace,vHead;
   #endif
   #if defined(ART)||defined(BRUSH)
   attribute vec2 ext;      // 색을 가져올 높이, 턱 밑 그늘
   #endif
   void main(){ vec3 objectNormal=normal; vec3 transformed=position;
     #ifdef ART
-    vO=position; vO.y+=ext.x*.25; vMix=mixw; vChin=ext.y;
+    vO=position; vO.y+=ext.x*.25; vMix=mixw; vChin=ext.y; vHead=skinIndex.x==2.?1.:0.; vFace=skinIndex.x==2.?smoothstep(.05,.3,normal.z):0.; if(skinIndex.x==2.) objectNormal=normalize(mix(normal,normalize(position-uHead),.8));   // 머리는 공처럼 고르게 그늘진다
     #endif
     #include <skinbase_vertex>
     #include <skinnormal_vertex>
     #include <skinning_vertex>
     ${extra}
-    vN=normalize(mat3(modelMatrix)*objectNormal); vec4 w=bend(modelMatrix*vec4(transformed,1.)); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`;
+    vN=normalize(mat3(modelMatrix)*objectNormal); vec4 w=modelMatrix*vec4(transformed,1.);
+    float sl=length(uSmear); if(sl>.02){ vec3 sd=uSmear/sl; float b=max(0.,dot(sd,vN))*smoothstep(.18,.5,dot(w.xyz-(modelMatrix*vec4(0.,.5,0.,1.)).xyz,sd)); w.xyz+=uSmear*b*(.35+.65*abs(sin(position.x*15.+position.y*11.+position.z*9.))); }   // 빠를 때 지나온 쪽으로 붓처럼 끌린다
+    w=bend(w); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`;
 }
 // 시트 그림(앞·옆·뒤 세 칸)을 몸에 입힌다. 명암은 수채화처럼 넓고 부드럽게
-export function charMat(map, uv, night) {
-  return new T.ShaderMaterial({ uniforms: { ...U, uMap: { value: map }, uUv: { value: new T.Vector3(uv.s, uv.yo, uv.side) }, uNight: { value: night }, uRim: { value: .2 }, uW: { value: 0 } }, defines: { ART: 1 },
+export function charMat(map, uv, night, head) {
+  return new T.ShaderMaterial({ uniforms: { ...U, uMap: { value: map }, uUv: { value: new T.Vector3(uv.s, uv.yo, uv.side) }, uNight: { value: night }, uRim: { value: .2 }, uW: { value: 0 }, uSmear: { value: new T.Vector3() }, uHead: { value: new T.Vector3(...head) } }, defines: { ART: 1 },
     vertexShader: charVert(''),
-    fragmentShader: `uniform sampler2D uMap; uniform vec3 uL,uUv,uShade,uLit; uniform float uNight,uRim; varying vec3 vN,vW,vO,vMix; varying float vChin; ${FOG}
+    fragmentShader: `uniform sampler2D uMap; uniform vec3 uL,uUv,uShade,uLit; uniform float uNight,uRim; varying vec3 vN,vW,vO,vMix; varying float vChin,vFace,vHead; ${FOG}
       vec3 tile(float u,float i){ return texture2D(uMap,vec2((clamp(u,.004,.996)+i)/3.,uUv.y+vO.y*uUv.x)).rgb; }
       void main(){ vec3 n=normalize(vN), v=normalize(cameraPosition-vW), m=vMix/max(vMix.x+vMix.y+vMix.z,.001);
         vec3 t=tile(.5+vO.x*uUv.x,0.)*m.x+tile(.5+uUv.z-vO.z*uUv.x,1.)*m.y+tile(.5-vO.x*uUv.x,2.)*m.z;
         t=mix(vec3(.93,.755,.515),t,smoothstep(.2,.6,m.x+m.y+m.z));   // 사자 귀 뒤쪽 단색
-        t*=mix(vec3(1.),vec3(.85,.77,.82),vChin);
-        float a=smoothstep(-.62,.58,dot(n,uL)), r=smoothstep(.62,.95,1.-max(dot(n,v),0.))*smoothstep(0.,.7,dot(n,uL));
-        vec3 c=t*mix(mix(vec3(.74,.75,.90),vec3(.60,.56,.68),uNight),mix(vec3(1.05,1.05,1.02),vec3(1.02,.96,.92),uNight),a); c*=mix(vec3(1.),mix(uShade,uLit,a),.55); c+=mix(vec3(.55,.75,.85),uBack*1.4,.5)*r*uRim;
+        // 두 단계 음영: 경계를 딱 자르고, 얼굴에는 그늘을 넣지 않는다. 턱 밑은 잘린 그림자
+        float e=dot(n,uL)+.05*sin(vO.x*33.+vO.y*21.)+.03*sin(vO.y*57.-vO.x*18.), w=fwidth(e)*.8+.004, u=fwidth(vFace)*.8+.01, a=max(smoothstep(-.10-w,-.10+w,e),smoothstep(.5-u,.5+u,vFace)), k=fwidth(vChin)*.8+.01; a*=smoothstep(.42+k,.42-k,vChin);
+        float r=smoothstep(.74,.78,1.-max(dot(n,v),0.))*step(.35,dot(n,uL))*step(vHead,.5);
+        vec3 c=t*mix(mix(vec3(.66,.70,.92),vec3(.60,.50,.66),uNight),mix(vec3(1.06,1.06,1.03),vec3(1.05,1.,.95),uNight),a); c*=mix(vec3(1.),mix(uShade,uLit,a),.55); c=mix(c,vec3(1.,.99,.94),r*.45);
         gl_FragColor=vec4(fogit(c,vW),1.); }` });
 }
 

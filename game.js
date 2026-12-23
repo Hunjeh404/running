@@ -6,7 +6,8 @@ import { effects } from './fx.js';
 import { direct, LOOP, SWING } from './film.js';
 import { praise, card, W, H } from './record.js';
 import { sweat } from './sweat.js';
-import { weather } from './zones.js';
+import { weather, place as zoneAt } from './zones.js';
+import { sfx, mix, mute, load as loadSound } from './sound.js';
 import { forest, obstacle, blob } from './forest.js';
 
 const $ = id => document.getElementById(id), still = matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -77,8 +78,8 @@ const HOME = [[-1.3, 2.7], [1.3, 2.9], [0, 3.9]];
 function start(lesson) {
   wood.reset(); sky.set(0);
   for (const q of obs) scene.remove(q.o); obs = []; marks = []; attacks = []; calmSpots(); G.tut = lesson === true ? { i: -1, wait: 1.3 } : null; G.frozen = false; $('tut').hidden = !G.tut; say(null);
-  Object.assign(G, { mode: 'run', dist: 0, sp: V0, slow: 0, lane: 0, vy: 0, inv: 0, danger: 0, next: 0, rows: 0, want: null, end: 0, hold: 0, slide: 0, held: false });
-  for (const c of [rab, ...pack]) c.at = null;      // 새로 시작할 때 자리 이동은 잔상을 남기지 않는다
+  Object.assign(G, { mode: 'run', dist: 0, sp: V0, slow: 0, lane: 0, vy: 0, inv: 0, danger: 0, next: 0, rows: 0, want: null, zone: 0, beat: 0, end: 0, hold: 0, slide: 0, held: false });
+  mix('run'); for (const c of [rab, ...pack]) c.at = null;      // 새로 시작할 때 자리 이동은 잔상을 남기지 않는다
   Object.assign(rab, { x: 0, y: 0, z: 0 }); rab.m.rotation.set(0, 0, 0); rab.m.position.y = 0; U.uDim.value = 0; fx.burst(1);
   pack.forEach((c, i) => { c.x = HOME[i][0]; c.z = HOME[i][1]; c.y = 0; });
   $('title').hidden = $('over').hidden = true; $('dist').hidden = !!G.tut;
@@ -88,17 +89,17 @@ const hold = (sec, rate) => { if (still) return; G.hold = sec; G.rate = rate; };
 function hurt() {
   if (G.inv > 0) return;
   if (!G.tut && G.danger > 0) shot = snap();
-  G.shake = .5; G.slide = 0; fx.flash(1); fx.burst(1); hold(.13, .06); thump(rab, 4); puff(rab.x, .6, 0, 14, BITS, 3.4, .22, .6, 9);
+  G.shake = .5; G.slide = 0; fx.flash(1); fx.burst(1); hold(.13, .06); sfx('bonk', .8, rab.x * .3); thump(rab, 4); puff(rab.x, .6, 0, 14, BITS, 3.4, .22, .6, 9);
   if (G.tut) { G.tut.fail = 1; G.inv = 1.2; G.slow = .6; return; }              // 연습 중에는 잡히지 않는다
-  if (G.danger > 0) { G.mode = 'caught'; G.end = 0; attacks = []; calmSpots(); for (const q of obs) if (q.o.position.z > -20) { scene.remove(q.o); q.gone = 1; } obs = obs.filter(q => !q.gone); return; }
+  if (G.danger > 0) { sfx('over', .8); mix('caught'); G.mode = 'caught'; G.end = 0; attacks = []; calmSpots(); for (const q of obs) if (q.o.position.z > -20) { scene.remove(q.o); q.gone = 1; } obs = obs.filter(q => !q.gone); return; }
   G.danger = 7 + 4 * hard(); G.inv = 1.2; G.slow = 1;
 }
 const barred = n => G.frozen && LESSON[G.tut.i].want !== n;
-const jump = () => { if (G.mode !== 'run' || barred('jump')) return; G.slide = 0; if (rab.y < .02) { G.vy = JUMP; thump(rab, -2.4); puff(rab.x, .1, .3, 8, DUST, 1.8, .32); } else if (G.vy < -.5) G.want = G.t; };      // 내려오는 중이면 기억해 두었다가 닿자마자 뛴다
-const side = d => { if (G.mode === 'run' && !barred('side')) { const l = clamp(G.lane + d, -1, 1); if (l !== G.lane) puff(rab.x, .1, .2, 6, DUST, 1.6, .28); G.lane = l; } };
+const jump = () => { if (G.mode !== 'run' || barred('jump')) return; G.slide = 0; if (rab.y < .02) { sfx('jump', .5, rab.x * .3); G.vy = JUMP; thump(rab, -2.4); puff(rab.x, .1, .3, 8, DUST, 1.8, .32); } else if (G.vy < -.5) G.want = G.t; };      // 내려오는 중이면 기억해 두었다가 닿자마자 뛴다
+const side = d => { if (G.mode === 'run' && !barred('side')) { const l = clamp(G.lane + d, -1, 1); if (l !== G.lane) { sfx('dodge', .45, d * .45); puff(rab.x, .1, .2, 6, DUST, 1.6, .28); } G.lane = l; } };
 // 미끄러지기: 누르고 있는 동안 이어진다(최소 .5초, 최대 1.1초). 공중이면 바로 내려꽂는다
-const slide = () => { if (G.mode !== 'run' || G.slide > 0 || barred('slide')) return; if (rab.y > .05) G.vy = Math.min(G.vy, -17); G.want = null; G.slide = .001; G.held = true; fx.burst(.45); puff(rab.x, .1, .2, 9, DUST, 2.2, .34); };
-const smash = (q, z) => { const x = q.o.position.x, w = q.kind === 'beam'; fx.chunks(w ? 1 : 0, w ? 0 : x, w ? 1.4 : .5, z, w ? 26 : 10, w ? 6 : 1, w ? 8 : 7); puff(w ? 0 : x, .8, z, w ? 16 : 8, BITS, 4, .34, .7, 9); if (w) puff(0, 1.8, z, 12, LEAF, 4, .18, 1, 5); G.shake = Math.max(G.shake, w ? .3 : .16); q.gone = 1; };
+const slide = () => { if (G.mode !== 'run' || G.slide > 0 || barred('slide')) return; if (rab.y > .05) G.vy = Math.min(G.vy, -17); sfx('slide', .6, rab.x * .3); G.want = null; G.slide = .001; G.held = true; fx.burst(.45); puff(rab.x, .1, .2, 9, DUST, 2.2, .34); };
+const smash = (q, z) => { const x = q.o.position.x, w = q.kind === 'beam'; sfx('crash', z ? .26 : .6, x * .25); fx.chunks(w ? 1 : 0, w ? 0 : x, w ? 1.4 : .5, z, w ? 26 : 10, w ? 6 : 1, w ? 8 : 7); puff(w ? 0 : x, .8, z, w ? 16 : 8, BITS, 4, .34, .7, 9); if (w) puff(0, 1.8, z, 12, LEAF, 4, .18, 1, 5); G.shake = Math.max(G.shake, w ? .3 : .16); q.gone = 1; };
 
 // 붙잡히는 순간, 앞에서 마주 본 추격 장면을 공유용으로 한 장 찍고 하던 자세로 되돌린다
 let shot = null;
@@ -117,15 +118,17 @@ function snap() {
 
 // 시작 화면과 시점이 돌아가는 장면
 const stage = { get rab() { return rab; }, get pack() { return pack; }, cam, get wood() { return wood; }, home: HOME, place };
+// 뒤로 돌아가는 장면의 소리: 호랑이가 덮치고, 토끼가 뛰고, 사자가 내려앉는다
+const CUES = [[.28, 'dodge', .6], [.5, 'jump', .5], [.82, 'swipe', .6], [.83, 'stomp', .5], [1.08, 'land', .35], [1.35, 'stomp', .3]];
 function film(real) {
-  const dt = clamp(real, .001, .05); G.film += dt; U.uBend.value.x = 0; U.uTime.value += dt;
+  const dt = clamp(real, .001, .05); if (G.mode === 'film') for (const [t, n, v] of CUES) if (t > G.film && t <= G.film + dt) sfx(n, v); G.film += dt; U.uBend.value.x = 0; U.uTime.value += dt;
   if (G.mode === 'title') { G.film %= LOOP; direct('front', G.film, dt, stage); }
   else { direct('swing', Math.min(G.film, SWING), dt, stage); if (G.film >= SWING) return handover(); }
   backdrop(); sky.move(dt, 15, R.domElement.height / (2 * Math.tan(cam.fov * Math.PI / 360)), true); fx.update(dt, 15, G.mode === 'title' ? .2 : .5, cam); wet.step(dt, rab, 15, true); particles(dt, 15); expose(dt);
 }
 // 연출이 끝난 자세 그대로 조작을 넘겨받는다
 function handover() { const lesson = G.lesson; start(lesson); Object.assign(G, { view: 0, camH: 4.75, fov: 3, t: 0, roll: 0 }); pack.forEach((c, i) => { c.x = HOME[i][0] + Math.sin(i * 2) * .16; c.z = HOME[i][1] + Math.sin(i) * .24; c.big = 1; }); }
-function live() { for (const c of [rab, ...pack]) c.at = null; G.mode = 'film'; G.film = 0; fx.flash(1); fx.burst(1); }
+function live() { for (const c of [rab, ...pack]) c.at = null; G.mode = 'film'; G.film = 0; mix('run'); fx.flash(1); fx.burst(1); }
 function play(lesson) { G.lesson = lesson; $('title').hidden = $('over').hidden = true; live(); }
 // 손으로 그린 것처럼 캐릭터 자세만 초당 12장으로 묶는다. 위치·카메라·배경은 부드럽게 둔다
 let clock = 0;
@@ -147,9 +150,14 @@ function step(real) {
   else if (run) { G.dist += G.sp * dt; G.slow = Math.max(0, G.slow - dt * 1.1); G.sp = (V0 + (V1 - V0) * hard() + Math.min(4, G.dist / 1500)) * (1 - G.slow * .45) * (G.slide > 0 ? 1.06 : 1); G.danger = Math.max(0, G.danger - dt); G.inv = Math.max(0, G.inv - dt); $('dist').textContent = Math.floor(G.dist) + 'm'; }
   else G.sp = near(G.sp, 0, 5, dt);
   const mv = G.frozen ? 0 : G.sp * dt; wood.move(mv, G.dist); if (run) sky.set(G.dist);
+  if (run && !G.tut) {
+    const [a, b, t] = zoneAt(G.dist), z = t > .5 ? b : a; if (z !== G.zone) { G.zone = z; sfx('zone', .5); }      // 숲이 바뀔 때
+    const lit = U.uBolt.value > .3; if (lit && !G.lit) sfx('thunder', .8); G.lit = lit;
+    if (G.danger > 0 && (G.beat -= dt) < 0) { G.beat = lerp(1, .6, clamp(G.danger / 8, 0, 1)); sfx('heart', .5); }      // 바짝 쫓기는 동안
+  }
 
   // 토끼
-  if (run || caught) { G.vy -= FALL * dt; rab.y += G.vy * dt; if (rab.y <= 0) { if (G.vy < -4) { puff(rab.x, .1, .2, 7, DUST, 1.8, .32); thump(rab, clamp(-G.vy * .24, 0, 3.4)); } rab.y = 0; G.vy = 0; if (G.want !== null && G.t - G.want < .34) { G.want = null; jump(); } } }
+  if (run || caught) { G.vy -= FALL * dt; rab.y += G.vy * dt; if (rab.y <= 0) { if (G.vy < -4) { sfx('land', .35, rab.x * .3); puff(rab.x, .1, .2, 7, DUST, 1.8, .32); thump(rab, clamp(-G.vy * .24, 0, 3.4)); } rab.y = 0; G.vy = 0; if (G.want !== null && G.t - G.want < .34) { G.want = null; jump(); } } }
   if (G.slide > 0) { G.slide += dt; if ((!G.held && G.slide > .5) || G.slide > 1.1 || !run) G.slide = 0; }
   const low = G.slide > 0 && rab.y < .25, tx = run ? G.lane * LANE : rab.x, ox = rab.x; rab.x = near(rab.x, tx, run ? 18 : 4, dt); const vx = (rab.x - ox) / Math.max(dt, 1e-4); rab.long = low ? 1.7 : 1.05;
   if (!caught) {
@@ -178,9 +186,10 @@ function step(real) {
   calmSpots();
   attacks.forEach((a, i) => {
     if (a.delay > 0) { a.delay -= dt; if (a.delay > 0) return; a.x = G.lane * LANE; }
+    if (!a.cue) { a.cue = 1; sfx('warn', .5, a.x * .3); }
     if (!G.frozen) a.t += dt; const { ring, dark } = spots[i], p = clamp(a.t / a.lead, 0, 1), pulse = 1.75 + .16 * Math.sin(a.t * 26) * p; ring.visible = dark.visible = a.t < a.lead; ring.position.x = dark.position.x = a.x; ring.scale.set(pulse, pulse, 1); dark.scale.setScalar(1.8 * p);
     if (!a.hit && a.t >= a.lead) {
-      a.hit = 1; G.shake = Math.max(G.shake, .42); fx.slash(a.x, .5, Math.random() < .5 ? -1 : 1); fx.wave(a.x, 0, 4.6); fx.chunks(0, a.x, .1, 0, 7, 1.2, 6); puff(a.x, .15, 0, 18, DUST, 3.8, .46, .6); puff(a.x, .3, 0, 8, LEAF, 3, .16, 1, 5); thump(a.c, 4); fx.burst(.7);
+      a.hit = 1; sfx('swipe', .6, a.x * .3); sfx('stomp', .5, a.x * .3); G.shake = Math.max(G.shake, .42); fx.slash(a.x, .5, Math.random() < .5 ? -1 : 1); fx.wave(a.x, 0, 4.6); fx.chunks(0, a.x, .1, 0, 7, 1.2, 6); puff(a.x, .15, 0, 18, DUST, 3.8, .46, .6); puff(a.x, .3, 0, 8, LEAF, 3, .16, 1, 5); thump(a.c, 4); fx.burst(.7);
       if (run && Math.abs(rab.x - a.x) < 1 && rab.y < 1.1) hurt(); else if (run && attacks.length < 2) hold(.16, .3);
     }
   });
@@ -234,7 +243,7 @@ function lesson(dt) {
   const u = G.tut, l = LESSON[u.i]; G.frozen = false;
   if (u.wait > 0) { u.wait -= dt; if (u.wait > 0) return; if (u.i >= LESSON.length) return finish(); if (u.i < 0) u.i = 0; u.fail = 0; u.q = LESSON[u.i].make(); say(LESSON[u.i]); return; }
   const q = u.q, z = q.o?.position.z, done = q.o ? z > 1.4 || q.gone : !attacks.includes(q);
-  if (done) { if (u.fail) { u.wait = 1; say({ text: '한 번 더 해 보겠습니다', sub: '' }); return; } u.i++; if (u.i < LESSON.length) { u.wait = .55; say(null); } else { u.wait = 2.4; say({ text: '이제 진짜로 도망치세요', sub: '부딪히면 바짝 따라붙고, 또 부딪히면 붙잡힙니다.' }); } return; }
+  if (done) { if (u.fail) { u.wait = 1; say({ text: '한 번 더 해 보겠습니다', sub: '' }); return; } sfx('good', .9); u.i++; if (u.i < LESSON.length) { u.wait = .55; say(null); } else { u.wait = 2.4; say({ text: '이제 진짜로 도망치세요', sub: '부딪히면 바짝 따라붙고, 또 부딪히면 붙잡힙니다.' }); } return; }
   G.frozen = l.need(q) && (q.o ? z > l.at && z < -.6 : q.t > .5 && !q.hit);
 }
 function finish() { G.tut = null; G.frozen = false; $('tut').hidden = true; $('dist').hidden = false; for (const q of obs) scene.remove(q.o); obs = []; attacks = []; calmSpots(); Object.assign(G, { dist: 0, rows: 0, next: 0, danger: 0, slow: 0 }); try { localStorage.setItem('rabbit-chase-lesson', '1'); } catch { } $('learn').hidden = false; }
@@ -260,6 +269,7 @@ addEventListener('keyup', e => { if (e.key === 'ArrowDown') G.held = false; });
 let knows = learned(); $('learn').hidden = !knows;
 $('go').onclick = e => { e.target.blur(); play(!knows); knows = true; }; $('again').onclick = e => { e.target.blur(); start(false); }; $('learn').onclick = e => { e.target.blur(); play(true); }; $('skip').onclick = e => { e.target.blur(); if (G.tut) finish(); };
 $('tut').classList.toggle('keys', !touch);
+mute($('mute')); addEventListener('click', e => { if (e.target.closest('button')) sfx('click', .35); });
 
 // ---------- 기록 공유 ----------
 // 카카오톡 안의 브라우저는 게임이 만든 그림을 내려받지 못한다. 기록을 주소에 붙여 바깥 브라우저로 넘기고, 거기서 같은 그림을 다시 만든다
@@ -279,7 +289,7 @@ function loop(now) { requestAnimationFrame(loop); const d = (now - last) / 1000;
 try {
   wood = forest(scene); sky = weather(scene); sky.set(0); fx = effects(scene, still); wet = sweat(scene);
   [rab, ...pack] = await Promise.all([load('rabbit', 1.45, 0), load('tiger', 1.55, .4), load('bear', 1.55, .4), load('lion', 1.6, .4)]);
-  G.mode = 'title'; $('go').disabled = false; $('go').textContent = '도망치기';
+  loadSound().catch(() => { }); G.mode = 'title'; $('go').disabled = false; $('go').textContent = '도망치기';
   if (/^#\d{1,5}$/.test(location.hash)) { const m = +location.hash.slice(1); history.replaceState(null, '', location.pathname); G.dist = m; sky.set(m); shot = snap(); G.dist = 0; sky.set(0); show(); }
   if (window.__test) window.game = { G, U, tick: longTap, get sky() { return sky; }, get wood() { return wood; }, cam, T, stage, direct, place, play, film, slide, step, snap, draw: () => R.render(scene, cam), start, side, jump, get rab() { return rab; }, get obs() { return obs; }, get attacks() { return attacks; }, info: R.info }; else requestAnimationFrame(t => { last = t; loop(t); });
 } catch (e) { console.error(e); $('go').textContent = '불러오지 못했습니다'; $('msg').textContent = '인터넷 연결을 확인하고 새로고침해 주세요.'; }

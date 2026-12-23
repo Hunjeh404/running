@@ -94,7 +94,7 @@ function hurt() {
   G.danger = 7 + 4 * hard(); G.inv = 1.2; G.slow = 1;
 }
 const barred = n => G.frozen && LESSON[G.tut.i].want !== n;
-const jump = () => { if (G.mode !== 'run' || barred('jump')) return; G.slide = 0; if (rab.y < .02) { G.vy = JUMP; thump(rab, -2.4); puff(rab.x, .1, .3, 8, DUST, 1.8, .32); } else G.want = G.t; };      // 공중이면 기억해 두었다가 닿자마자 뛴다
+const jump = () => { if (G.mode !== 'run' || barred('jump')) return; G.slide = 0; if (rab.y < .02) { G.vy = JUMP; thump(rab, -2.4); puff(rab.x, .1, .3, 8, DUST, 1.8, .32); } else if (G.vy < -.5) G.want = G.t; };      // 내려오는 중이면 기억해 두었다가 닿자마자 뛴다
 const side = d => { if (G.mode === 'run' && !barred('side')) { const l = clamp(G.lane + d, -1, 1); if (l !== G.lane) puff(rab.x, .1, .2, 6, DUST, 1.6, .28); G.lane = l; } };
 // 미끄러지기: 누르고 있는 동안 이어진다(최소 .5초, 최대 1.1초). 공중이면 바로 내려꽂는다
 const slide = () => { if (G.mode !== 'run' || G.slide > 0 || barred('slide')) return; if (rab.y > .05) G.vy = Math.min(G.vy, -17); G.want = null; G.slide = .001; G.held = true; fx.burst(.45); puff(rab.x, .1, .2, 9, DUST, 2.2, .34); };
